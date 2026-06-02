@@ -17,7 +17,9 @@ DIMENSIONS = ["price", "atmosphere", "wait_time", "food_quality"]
 
 
 def score_cafe(cafe: dict, methods: list[str] | None = None) -> dict:
-    reviews = [r["text"] for r in cafe.get("reviews", []) if r.get("text")]
+    raw_reviews = [r for r in cafe.get("reviews", []) if r.get("text")]
+    reviews = [r["text"] for r in raw_reviews]
+    review_ratings = [r.get("rating") for r in raw_reviews]  # individual reviewer star ratings (1–5)
 
     result = {
         "name": cafe.get("name", "Unknown"),
@@ -26,6 +28,7 @@ def score_cafe(cafe: dict, methods: list[str] | None = None) -> dict:
         "price_level": cafe.get("price_level"),
         "review_count": cafe.get("user_ratings_total", 0),
         "review_texts": reviews,
+        "review_ratings": review_ratings,
         "scores": {},
     }
 
