@@ -1,11 +1,17 @@
-from nlp import tfidf, word2vec, sentence, vader
+METHODS = ["TF-IDF", "Word2Vec (GloVe)", "Sentence Embeddings", "VADER"]
 
-METHODS = {
-    "TF-IDF": tfidf.score_reviews,
-    "Word2Vec (GloVe)": word2vec.score_reviews,
-    "Sentence Embeddings": sentence.score_reviews,
-    "VADER": vader.score_reviews,
+_METHOD_MODULES = {
+    "TF-IDF": "nlp.tfidf",
+    "Word2Vec (GloVe)": "nlp.word2vec",
+    "Sentence Embeddings": "nlp.sentence",
+    "VADER": "nlp.vader",
 }
+
+
+def _get_scorer(method_name: str):
+    import importlib
+    mod = importlib.import_module(_METHOD_MODULES[method_name])
+    return mod.score_reviews
 
 DIMENSIONS = ["price", "atmosphere", "wait_time", "food_quality"]
 
@@ -23,10 +29,10 @@ def score_cafe(cafe: dict, methods: list[str] | None = None) -> dict:
         "scores": {},
     }
 
-    for method_name, fn in METHODS.items():
+    for method_name in METHODS:
         if methods and method_name not in methods:
             continue
-        result["scores"][method_name] = fn(reviews)
+        result["scores"][method_name] = _get_scorer(method_name)(reviews)
 
     return result
 
