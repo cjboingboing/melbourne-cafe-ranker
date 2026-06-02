@@ -246,50 +246,62 @@ with tab2:
         fig_scatter.update_layout(height=450)
         st.plotly_chart(fig_scatter, use_container_width=True)
 
-# ── Tab 3: Embedding Space ────────────────────────────────────────────────────
+# ── Tab 3: Dimension-Score Space ──────────────────────────────────────────────
 
 with tab3:
-    st.subheader("Review Embedding Space")
+    st.subheader("Cafe Dimension-Score Space")
     st.markdown(
-        "Every individual review is encoded as a 384-dimensional sentence embedding, "
-        "then projected into 2D using **UMAP** (falls back to t-SNE if umap-learn isn't installed). "
-        "Points that end up close together have semantically similar content. "
-        "Look for: do reviews from the same cafe cluster? Do high-rated reviews "
-        "separate from low-rated ones?"
+        "Each cafe is projected into 2D using **PCA on its four dimension scores** "
+        "(price/value, atmosphere, wait time, food quality). "
+        "Cafes that land close together have similar profiles across all dimensions — "
+        "not just one metric. The axis labels show which dimension drives each direction."
     )
 
-    reducer_choice = st.radio("Dimensionality reduction", ["umap", "tsne"], horizontal=True, key="reducer")
-    colour_by = st.radio("Colour points by", ["Cafe", "Google Rating", "Review Rating"], horizontal=True, key="colour_by")
+    pca_method = st.selectbox("NLP method to use for scores", available_methods, key="pca_method")
+    colour_by = st.radio("Colour by", ["Google Rating", "Price Level"], horizontal=True, key="pca_colour")
 
-    if st.button("Compute embeddings", type="primary"):
-        with st.spinner("Encoding reviews and reducing dimensions... (first run downloads ~80 MB model)"):
-            from analysis import get_review_embeddings_2d
-            st.session_state.embed_df = get_review_embeddings_2d(data, reducer=reducer_choice)
-            st.session_state.embed_reducer = reducer_choice
+    from analysis import cafe_score_projection, _axis_label
 
-    if "embed_df" in st.session_state and not st.session_state.embed_df.empty:
-        embed_df = st.session_state.embed_df
+    df_pca, loadings_df, var1, var2 = cafe_score_projection(data, pca_method)
 
-        colour_col = {
-            "Cafe": "cafe",
-            "Google Rating": "google_rating",
-            "Review Rating": "review_rating",
-        }[colour_by]
-
-        fig_embed = px.scatter(
-            embed_df,
-            x="x",
-            y="y",
-            color=colour_col,
-            hover_data={"cafe": True, "snippet": True, "x": False, "y": False},
-            color_continuous_scale="RdYlGn" if colour_col != "cafe" else None,
-            title=f"Review Embedding Space ({st.session_state.get('embed_reducer', reducer_choice).upper()}) — coloured by {colour_by}",
-            height=600,
-        )
-        fig_embed.update_traces(marker_size=8, marker_opacity=0.75)
-        fig_embed.update_layout(legend_title_text=colour_by)
-        st.plotly_chart(fig_embed, use_container_width=True)
-
-        st.caption(f"{len(embed_df)} reviews from {embed_df['cafe'].nunique()} cafes.")
+    if df_pca.empty:
+        st.warning("Need at least 3 cafes with scores. Fetch more cafes or select a scored method.")
     else:
-        st.info("Click **Compute embeddings** above to generate the visualisation.")
+        x_label = _axis_label(loadings_df.loc["PC1"], var1)
+        y_label = _axis_label(loadings_df.loc["PC2"], var2)
+
+        colour_col = "google_rating" if colour_by == "Google Rating" else "price_level"
+
+        hover_cols = {
+            "cafe": True,
+            **{DIM_LABELS[d]: True for d in DIMENSIONS},
+            "google_rating": True,
+            "pc1": False,
+            "pc2": False,
+        }
+
+        fig_pca = px.scatter(
+            df_pca,
+            x="pc1",
+            y="pc2",
+            color=colour_col,
+            text="cafe",
+            hover_name="cafe",
+            hover_data=hover_cols,
+            color_continuous_scale="RdYlGn",
+            size="review_count",
+            size_max=30,
+            labels={"pc1": x_label, "pc2": y_label, colour_col: colour_by},
+            title=f"Cafe Profile Space — {pca_method}  (PC1 {var1}% + PC2 {var2}% = {var1+var2}% variance explained)",
+            height=560,
+        )
+        fig_pca.update_traces(textposition="top center", marker_opacity=0.85)
+        fig_pca.update_layout(showlegend=True)
+        st.plotly_chart(fig_pca, use_container_width=True)
+
+        st.markdown("**PCA loadings** — how much each dimension contributes to each axis:")
+        st.dataframe(loadings_df, use_container_width=True)
+        st.caption(
+            "Positive loading = moving right/up means scoring higher on that dimension. "
+            "The dominant loading determines the axis label above."
+        )
